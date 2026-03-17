@@ -28,20 +28,6 @@ sk_sp<const GrGLInterface> GrGLMakeAssembledWebGLInterface(void *ctx, GrGLGetPro
 #define GET_PROC(F) functions->f##F = emscripten_gl##F
 #define GET_PROC_SUFFIX(F, S) functions->f##F = emscripten_gl##F##S
 
-// Adapter from standard GL signature to emscripten.
-void emscripten_glWaitSync(GLsync sync, GLbitfield flags, GLuint64 timeout) {
-    uint32_t timeoutLo = timeout;
-    uint32_t timeoutHi = timeout >> 32;
-    emscripten_glWaitSync(sync, flags, timeoutLo, timeoutHi);
-}
-
-// Adapter from standard GL signature to emscripten.
-GLenum emscripten_glClientWaitSync(GLsync sync, GLbitfield flags, GLuint64 timeout) {
-    uint32_t timeoutLo = timeout;
-    uint32_t timeoutHi = timeout >> 32;
-    return emscripten_glClientWaitSync(sync, flags, timeoutLo, timeoutHi);
-}
-
 sk_sp<const GrGLInterface> GrGLMakeAssembledWebGLInterface(void *ctx, GrGLGetProc get) {
     const char* verStr = reinterpret_cast<const char*>(emscripten_glGetString(GR_GL_VERSION));
     GrGLVersion glVer = GrGLGetVersionFromString(verStr);
