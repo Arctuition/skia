@@ -9,6 +9,10 @@ import("icu.gni")
 
 declare_args() {
   skia_use_system_icu = is_official_build
+
+  # The ICU data package (icudtl.dat) to embed instead of the platform's
+  # default one, e.g. a copy with items removed by ICU's icupkg tool.
+  skia_icu_data_file = ""
 }
 
 if (skia_use_system_icu) {
@@ -34,12 +38,17 @@ if (skia_use_system_icu) {
   } else {
     data_dir += "common"
   }
+  if (skia_icu_data_file != "") {
+    data_file = skia_icu_data_file
+  } else {
+    data_file = "$data_dir/icudtl.dat"
+  }
   action("make_data_assembly") {
     if (target_cpu == "wasm") {
       _u_icu_version_major_num =
           "69"  # defined in source/common/unicode/uvernum.h
       script = "make_data_cpp.py"
-      inputs = [ "$data_dir/icudtl.dat" ]
+      inputs = [ data_file ]
       outputs = [ data_assembly ]
       args = [
         "icudt${_u_icu_version_major_num}_dat",
@@ -48,7 +57,7 @@ if (skia_use_system_icu) {
       ]
     } else {
       script = "../externals/icu/scripts/make_data_assembly.py"
-      inputs = [ "$data_dir/icudtl.dat" ]
+      inputs = [ data_file ]
       outputs = [ "$data_assembly" ]
       args = [
         rebase_path(inputs[0], root_build_dir),
