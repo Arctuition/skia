@@ -67,51 +67,55 @@ echo "$ICU_DATA_REMOVED_ITEMS" | sed '/^$/d' > "$ICU_DATA_DIR/removed_items.txt"
 icupkg --ignore-deps --auto_toc_prefix -r "$ICU_DATA_DIR/removed_items.txt" \
     third_party/externals/icu/flutter/icudtl.dat "$ICU_DATA"
 
-# SUPPORT_LONGJMP=wasm: setjmp/longjmp (libpng, FreeType and Skia's PNG and
-# JPEG codecs) with WebAssembly exception handling instead of calls out to
-# JavaScript, as a program built with -fwasm-exceptions requires.
-EXTRA_CFLAGS='"-pthread", "-DSKNX_NO_SIMD", "-DSK_DISABLE_LEGACY_SHADERCONTEXT", "-sSUPPORT_LONGJMP=wasm"'
+# The arguments are those package arc1.2 was built with, plus the two changes
+# of this branch: skia_icu_data_file (the trimmed ICU data above) and
+# -sSUPPORT_LONGJMP=wasm. The latter compiles setjmp/longjmp (libpng,
+# FreeType and Skia's PNG and JPEG codecs) with WebAssembly exception handling
+# instead of calls out to JavaScript, as a program built with
+# -fwasm-exceptions requires.
+# Two of the original flags change nothing with emsdk 5.0.6: emcc ignores the
+# linker setting WARN_UNALIGNED when compiling, and alignof(std::max_align_t)
+# is already 8 on wasm32, as SK_FORCE_8_BYTE_ALIGNMENT makes it.
+EXTRA_CFLAGS='"-s", "WARN_UNALIGNED=1", "-DSKNX_NO_SIMD", "-DSK_FORCE_8_BYTE_ALIGNMENT", "-DSK_DISABLE_LEGACY_SHADERCONTEXT", "-pthread", "-sSUPPORT_LONGJMP=wasm"'
 if [ -n "${SOURCE_PATH_IN_BINARY:-}" ]; then
     EXTRA_CFLAGS="$EXTRA_CFLAGS, \"-fmacro-prefix-map=$SKIA_DIR=$SOURCE_PATH_IN_BINARY\""
 fi
 bin/gn gen "$OUT" --args="
-target_cpu=\"wasm\"
-is_official_build=$IS_OFFICIAL_BUILD
-is_debug=$IS_DEBUG
 is_component_build=false
-cc=\"$EMSCRIPTEN/emcc\"
-cxx=\"$EMSCRIPTEN/em++\"
-ar=\"$EMSCRIPTEN/emar\"
-extra_cflags=[$EXTRA_CFLAGS]
-third_party_isystem=false
+is_debug=$IS_DEBUG
+is_official_build=$IS_OFFICIAL_BUILD
+skia_use_system_freetype2=false
 skia_use_system_harfbuzz=false
 skia_use_system_icu=false
 skia_use_system_libjpeg_turbo=false
 skia_use_system_libpng=false
 skia_use_system_libwebp=false
-skia_use_system_freetype2=false
 skia_use_system_zlib=false
-skia_enable_fontmgr_custom_directory=true
-skia_enable_fontmgr_custom_embedded=true
-skia_enable_fontmgr_custom_empty=true
-skia_enable_fontmgr_fontconfig=false
-skia_enable_fontmgr_android=false
 skia_use_freetype=true
 skia_use_freetype_woff2=true
-skia_use_harfbuzz=true
 skia_use_icu=true
 skia_icu_data_file=\"$ICU_DATA\"
+skia_use_fontconfig=false
+skia_enable_fontmgr_custom_embedded=true
 skia_use_libheif=true
-skia_use_webgl=true
+skia_use_lua=true
+skia_enable_tools=true
+skia_enable_skvm_jit_when_possible=true
+skia_use_fixed_gamma_text=false
+cc=\"$EMSCRIPTEN/emcc\"
+cxx=\"$EMSCRIPTEN/em++\"
+ar=\"$EMSCRIPTEN/emar\"
+extra_cflags=[$EXTRA_CFLAGS]
+werror=false
+target_cpu=\"wasm\"
 skia_gl_standard=\"webgl\"
+skia_use_webgl=true
 skia_use_dng_sdk=false
-skia_use_piex=false
-skia_use_libgifcodec=false
 skia_use_wuffs=true
-skia_use_sfntly=false
 skia_use_expat=false
+skia_enable_pdf=true
 "
 
-ninja -C "$OUT" -j "${JOBS:-8}" skia modules/skshaper:skshaper
+ninja -C "$OUT" -j "${JOBS:-8}" skia modules/skshaper:skshaper modules/skunicode:skunicode
 
 cp -p "$OUT"/*.a "$PACKAGE_DIR"
