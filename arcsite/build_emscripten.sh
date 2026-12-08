@@ -14,8 +14,9 @@
 #
 # SOURCE_PATH_IN_BINARY (optional): the path the Skia directory is given in
 # the file names that Debug builds' assertions carry (libwebp has some); by
-# default the real path. Package arc1.2-b1 was built with /Users/yong/dev/skia,
-# the path package arc1.2 carries, so that only the intended changes differ.
+# default the real path. Packages arc1.2-b1 and arc1.2-b2 were built with
+# /Users/yong/dev/skia, the path package arc1.2 carries, so that only the
+# intended changes differ.
 set -eu
 
 EMSDK_DIR=$(cd "$1" && pwd)
@@ -67,16 +68,28 @@ echo "$ICU_DATA_REMOVED_ITEMS" | sed '/^$/d' > "$ICU_DATA_DIR/removed_items.txt"
 icupkg --ignore-deps --auto_toc_prefix -r "$ICU_DATA_DIR/removed_items.txt" \
     third_party/externals/icu/flutter/icudtl.dat "$ICU_DATA"
 
-# The arguments are those package arc1.2 was built with, plus the two changes
-# of this branch: skia_icu_data_file (the trimmed ICU data above) and
-# -sSUPPORT_LONGJMP=wasm. The latter compiles setjmp/longjmp (libpng,
+# The arguments are those package arc1.2 was built with, plus the changes of
+# this branch: skia_icu_data_file (the trimmed ICU data above),
+# -sSUPPORT_LONGJMP=wasm, and three parts the web engine does not use left
+# out (below). SUPPORT_LONGJMP=wasm compiles setjmp/longjmp (libpng,
 # FreeType and Skia's PNG and JPEG codecs) with WebAssembly exception handling
 # instead of calls out to JavaScript, as a program built with
 # -fwasm-exceptions requires.
+#
+# Left out, as the engine only encodes PNG and JPEG, loads its bundled TrueType
+# and OpenType fonts, and never reads serialized Skia objects back:
+# - skia_use_libwebp_encode=false: the WebP encoder. Encoding to WebP fails;
+#   WebP images still decode.
+# - skia_use_freetype_woff2=false: FreeType's WOFF2 support and the Brotli
+#   decoder it needs. A WOFF2 font fails to load.
+# - SK_DISABLE_EFFECT_DESERIALIZATION: the factories that rebuild shaders,
+#   filters, path effects and the like from serialized data, as in Flutter's
+#   build. SkPicture::MakeFromData and the effects' Deserialize return null
+#   for data that holds such objects; serializing still works.
 # Two of the original flags change nothing with emsdk 5.0.6: emcc ignores the
 # linker setting WARN_UNALIGNED when compiling, and alignof(std::max_align_t)
 # is already 8 on wasm32, as SK_FORCE_8_BYTE_ALIGNMENT makes it.
-EXTRA_CFLAGS='"-s", "WARN_UNALIGNED=1", "-DSKNX_NO_SIMD", "-DSK_FORCE_8_BYTE_ALIGNMENT", "-DSK_DISABLE_LEGACY_SHADERCONTEXT", "-pthread", "-sSUPPORT_LONGJMP=wasm"'
+EXTRA_CFLAGS='"-s", "WARN_UNALIGNED=1", "-DSKNX_NO_SIMD", "-DSK_FORCE_8_BYTE_ALIGNMENT", "-DSK_DISABLE_LEGACY_SHADERCONTEXT", "-pthread", "-sSUPPORT_LONGJMP=wasm", "-DSK_DISABLE_EFFECT_DESERIALIZATION"'
 if [ -n "${SOURCE_PATH_IN_BINARY:-}" ]; then
     EXTRA_CFLAGS="$EXTRA_CFLAGS, \"-fmacro-prefix-map=$SKIA_DIR=$SOURCE_PATH_IN_BINARY\""
 fi
@@ -90,9 +103,10 @@ skia_use_system_icu=false
 skia_use_system_libjpeg_turbo=false
 skia_use_system_libpng=false
 skia_use_system_libwebp=false
+skia_use_libwebp_encode=false
 skia_use_system_zlib=false
 skia_use_freetype=true
-skia_use_freetype_woff2=true
+skia_use_freetype_woff2=false
 skia_use_icu=true
 skia_icu_data_file=\"$ICU_DATA\"
 skia_use_fontconfig=false
@@ -116,6 +130,10 @@ skia_use_expat=false
 skia_enable_pdf=true
 "
 
+# The package takes every library in $OUT, so drop those of an earlier build
+# there: one the arguments no longer build (libbrotli without WOFF2) would
+# otherwise ship stale. ninja archives the others again from their objects.
+rm -f "$OUT"/*.a
 ninja -C "$OUT" -j "${JOBS:-8}" skia modules/skshaper:skshaper modules/skunicode:skunicode
 
 cp -p "$OUT"/*.a "$PACKAGE_DIR"
